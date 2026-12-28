@@ -1,0 +1,33 @@
+# Backend + MongoDB (+ optional coturn). From this folder:
+#   cp .env.example .env   (set JWT_SECRET, CLIENT_URL, and TURN_* if using the relay)
+#   docker compose up -d
+#   docker compose --profile turn up -d     # also start the TURN relay
+services:
+  api:
+    build: .
+    env_file: .env
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/sharedrop
+      NODE_ENV: production
+      TRUST_PROXY: "1"
+    ports: ["5000:5000"]
+    depends_on: [mongo]
+    restart: unless-stopped
+
+  mongo:
+    image: mongo:7
+    volumes: ["mongo-data:/data/db"]
+    restart: unless-stopped
+
+  coturn:
+    profiles: ["turn"]
+    image: coturn/coturn:latest
+    network_mode: host   # TURN needs a wide UDP relay port range; host networking is simplest
+    command: >
+      -n --log-file=stdout --fingerprint --use-auth-secret
+      --static-auth-secret=${TURN_SECRET} --realm=${TURN_REALM:-sharedrop}
+      --listening-port=3478 --min-port=49160 --max-port=49200 --no-multicast-peers
+    restart: unless-stopped
+
+volumes:
+  mongo-data:
